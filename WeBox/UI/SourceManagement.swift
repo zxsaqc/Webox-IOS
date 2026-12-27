@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct SourceListView: View {
@@ -87,7 +88,6 @@ struct ImportSourceView: View {
     @State private var mode: Mode = .link
     @State private var link = ""
     @State private var text = ""
-    @State private var showPicker = false
     @State private var busy = false
     @State private var message: String?
     @State private var success = false
@@ -114,7 +114,7 @@ struct ImportSourceView: View {
                     }
                 case .file:
                     Section {
-                        Button("选择文件") { showPicker = true }
+                        Button("选择文件") { presentFilePicker() }
                         Text("支持 .js / .json / .m3u / .txt，一次最多选择 100 个文件。")
                             .font(.system(size: 12)).foregroundStyle(.secondary)
                     }
@@ -140,11 +140,6 @@ struct ImportSourceView: View {
                         .disabled(busy)
                 }
             }
-            .fileImporter(isPresented: $showPicker,
-                          allowedContentTypes: [.plainText, .json, .data, UTType(filenameExtension: "m3u") ?? .data, UTType(filenameExtension: "js") ?? .data],
-                          allowsMultipleSelection: true) { result in
-                Task { await importFiles(result) }
-            }
         }
     }
 
@@ -165,7 +160,7 @@ struct ImportSourceView: View {
                 success = true
                 message = "已导入 \(source.displayName)"
             case .file:
-                showPicker = true
+                presentFilePicker()
             }
         } catch {
             success = false
@@ -177,6 +172,11 @@ struct ImportSourceView: View {
     private func importFiles(_ result: Result<[URL], Error>) async {
         switch result {
         case .success(let urls):
+            if urls.isEmpty {
+                success = false
+                message = "没有选择文件"
+                return
+            }
             busy = true
             var imported: [String] = []
             var failures: [String] = []
@@ -194,9 +194,63 @@ struct ImportSourceView: View {
                 : "已导入 \(imported.count) 个内容源" + (failures.isEmpty ? "" : "；\(failures.count) 个失败")
             busy = false
         case .failure(let error):
+            if (error as NSError).domain == NSCocoaErrorDomain && (error as NSError).code == NSUserCancelledError {
+                return
+            }
             success = false
             message = error.localizedDescription
         }
+    }
+
+    private func presentFilePicker() {
+        Task { @MainActor in presentFilePickerOnMain() }
+    }
+
+    @MainActor
+    private func presentFilePickerOnMain() {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.first(where: { $0.activationState == .foregroundActive })?
+            .windows.first(where: { $0.isKeyWindow }) ?? scenes.flatMap { $0.windows }.first
+        guard var top = window?.rootViewController else {
+            success = false
+            message = "无法打开文件选择器"
+            return
+        }
+        while let presented = top.presentedViewController { top = presented }
+        let types: [UTType] = [.data, .json, .text, .sourceCode,
+                               UTType(filenameExtension: "m3u") ?? .data]
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        picker.allowsMultipleSelection = true
+        let coordinator = DocumentPickerCoordinator { result in
+            Task { @MainActor in await self.importFiles(result) }
+        }
+        DocumentPickerCoordinator.active = coordinator
+        picker.delegate = coordinator
+        top.present(picker, animated: true)
+    }
+}
+
+final class DocumentPickerCoordinator: NSObject, UIDocumentPickerDelegate {
+    static var active: DocumentPickerCoordinator?
+    private var completion: ((Result<[URL], Error>) -> Void)?
+
+    init(completion: @escaping (Result<[URL], Error>) -> Void) {
+        self.completion = completion
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        finish(.success(urls))
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        finish(.failure(CocoaError(.userCancelled)))
+    }
+
+    private func finish(_ result: Result<[URL], Error>) {
+        let callback = completion
+        completion = nil
+        if DocumentPickerCoordinator.active === self { DocumentPickerCoordinator.active = nil }
+        callback?(result)
     }
 }
 

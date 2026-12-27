@@ -23,7 +23,12 @@ enum BundledSources {
 
     /// Installed in order. `id` must match the `id` field inside the script.
     static let entries: [Entry] = [
-        Entry(id: "tv.dbku.webox", title: "独播库", file: "dbku.webox.js", revision: 1)
+        Entry(id: "tv.dbku.webox", title: "独播库", file: "dbku.webox.js", revision: 1),
+        Entry(id: "ac.dytt", title: "电影天堂", file: "dytt.webox.js", revision: 1),
+        Entry(id: "ac.ffzy", title: "非凡资源", file: "ffzy.webox.js", revision: 1),
+        Entry(id: "ac.wsyzy", title: "无水印资源", file: "wsyzy.webox.js", revision: 1),
+        Entry(id: "ac.bfzy", title: "暴风资源", file: "bfzy.webox.js", revision: 1),
+        Entry(id: "ac.lzzy", title: "量子资源", file: "lzzy.webox.js", revision: 1)
     ]
 
     private static let markerPrefix = "webox.bundled."
