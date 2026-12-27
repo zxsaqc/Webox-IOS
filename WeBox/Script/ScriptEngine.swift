@@ -47,7 +47,7 @@ enum ScriptAssets {
 
 final class ScriptEngine: @unchecked Sendable {
     static let protocolVersion = "0.0.7"
-    static let hostBuild = "0.1.64"
+    static let hostBuild = "0.2.4"
 
     let source: ContentSource
 

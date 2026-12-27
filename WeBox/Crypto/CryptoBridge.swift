@@ -11,6 +11,7 @@ import Foundation
 import CommonCrypto
 import CryptoKit
 import Security
+import zlib
 
 enum CryptoError: LocalizedError {
     case message(String)
@@ -304,6 +305,51 @@ enum CryptoBridge {
         let status = SecRandomCopyBytes(kSecRandomDefault, size, &bytes)
         guard status == errSecSuccess else { throw CryptoError.message("随机数生成失败") }
         return Data(bytes)
+    }
+
+    // MARK: - GZIP
+
+    /// GZIP (RFC 1952) compress a UTF-8 string and return base64 text.
+    static func gzip(text: String) throws -> String {
+        let input = Array(text.utf8)
+        var stream = z_stream()
+        let windowBits: Int32 = 15 + 16
+        let rc = deflateInit2_(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, windowBits, 8,
+                               Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
+        guard rc == Z_OK else { throw CryptoError.message("压缩初始化失败") }
+        defer { deflateEnd(&stream) }
+
+        var output = Data()
+        var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+        var status: Int32 = Z_OK
+
+        func feed() {
+            if input.isEmpty {
+                stream.next_in = nil
+                stream.avail_in = 0
+            } else {
+                input.withUnsafeBufferPointer { pointer in
+                    stream.next_in = UnsafeMutablePointer(mutating: pointer.baseAddress)
+                    stream.avail_in = uInt(input.count)
+                }
+            }
+        }
+        feed()
+
+        repeat {
+            buffer.withUnsafeMutableBufferPointer { out in
+                stream.next_out = out.baseAddress
+                stream.avail_out = uInt(buffer.count)
+                status = deflate(&stream, Z_FINISH)
+                let produced = buffer.count - Int(stream.avail_out)
+                if produced > 0, let base = out.baseAddress {
+                    output.append(base, count: produced)
+                }
+            }
+        } while status == Z_OK
+
+        guard status == Z_STREAM_END else { throw CryptoError.message("压缩失败") }
+        return output.base64EncodedString()
     }
 
     // MARK: - RSA

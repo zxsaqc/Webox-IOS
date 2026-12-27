@@ -84,8 +84,16 @@ extension ScriptEngine {
         case "ping":
             return "pong"
         case "runtime.capabilities":
+            // 0.2.4 (API 1.5) host contract: widget.js reads these flags to build
+            // Widget.capabilities. dom / browserSession stay false until a real
+            // WKWebView backed implementation exists.
             return ["compute": false, "html": true, "crypto": true, "memoryHls": true,
-                     "mediaProcessor": true, "binary": true, "protocol": Self.protocolVersion]
+                     "mediaProcessor": true, "binary": true, "livePlaylist": true,
+                     "dom": false, "domBlobImages": false,
+                     "browserSession": false, "browserInteractive": false, "browserMedia": false,
+                     "browserTap": false, "browserHeaders": false, "browserHtmlCheck": false,
+                     "cencDash": false, "language": "zh-Hans",
+                     "protocol": Self.protocolVersion]
         case "url.validate":
             return try validateURL(text(params["url"]), allowHTTP: bool(params["allowHttp"]) ?? false)
         case "url.resolve":
@@ -129,6 +137,16 @@ extension ScriptEngine {
             return try CryptoBridge.rsa(text: text(params["text"]),
                                         key: text(params["key"]),
                                         decrypt: bool(params["decrypt"]) ?? false)
+        case "crypto.gzip":
+            return try CryptoBridge.gzip(text: text(params["text"]))
+        case "image.validateData", "image.validateIcon":
+            // Inline data: image envelopes are validated here and stay local;
+            // the runtime never hands them to the HTTP layer.
+            let value = text(params["value"])
+            guard value.hasPrefix("data:image/"), value.count <= 4 * 1024 * 1024 + 128 else {
+                throw ScriptError.message("图片数据格式无效")
+            }
+            return true
         case "storage.getItem", "native.store.get":
             return Store.shared.scriptGet(scopedNamespace, key: text(params["key"]))
         case "storage.setItem", "native.store.set":
@@ -141,6 +159,45 @@ extension ScriptEngine {
             return Store.shared.scriptKeys(scopedNamespace)
         case "storage.clear":
             Store.shared.scriptClear(scopedNamespace)
+            return true
+        case "native.session.get":
+            return Store.shared.scriptGet("session." + scopedNamespace, key: text(params["key"]))
+        case "native.session.set":
+            Store.shared.scriptSet("session." + scopedNamespace, key: text(params["key"]), value: text(params["value"]))
+            return true
+        case "native.session.remove":
+            Store.shared.scriptRemove("session." + scopedNamespace, key: text(params["key"]))
+            return true
+        case "native.chain.get":
+            guard let raw = Store.shared.scriptGet("chain." + scopedNamespace, key: text(params["key"])),
+                  let data = raw.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
+            return object
+        case "native.chain.put":
+            let key = text(params["key"])
+            let page = String(int(params["page"]) ?? 0)
+            let reset = bool(params["reset"]) ?? false
+            var chain: [String: Any] = [:]
+            if !reset,
+               let raw = Store.shared.scriptGet("chain." + scopedNamespace, key: key),
+               let data = raw.data(using: .utf8),
+               let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                chain = saved
+            }
+            if let cursor = params["cursor"], !(cursor is NSNull) {
+                chain[page] = text(cursor)
+            } else {
+                chain[page] = NSNull()
+            }
+            if let data = try? JSONSerialization.data(withJSONObject: chain),
+               let json = String(data: data, encoding: .utf8) {
+                Store.shared.scriptSet("chain." + scopedNamespace, key: key, value: json)
+            }
+            return true
+        case "native.chain.clear":
+            Store.shared.scriptClear("chain." + scopedNamespace)
+            return true
+        case "native.catalog.progress":
             return true
         case "sharedCache.getItem":
             return Store.shared.sharedGet(try namespace(params), key: text(params["key"]))
@@ -300,6 +357,7 @@ extension ScriptEngine {
         options.allowHTTP = !(bool(params["httpsOnly"]) ?? true) || (metadataCache?.permitsPlainHTTP ?? false)
         options.base64Response = bool(params["base64Data"]) ?? false
         options.decodeContent = bool(params["decodable"]) ?? true
+        options.followRedirects = bool(params["allow_redirects"]) ?? true
         if let headers = params["headers"] as? [String: Any] {
             var converted: [String: String] = [:]
             for (key, value) in headers { converted[key] = "\(value)" }
@@ -312,6 +370,7 @@ extension ScriptEngine {
         return ["statusCode": result.status,
                 "url": result.url,
                 "headers": result.headers,
+                "size": result.data.count,
                 "data": result.text]
     }
 
