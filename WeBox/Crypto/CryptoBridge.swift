@@ -337,11 +337,12 @@ enum CryptoBridge {
         feed()
 
         repeat {
+            let chunk = buffer.count
             buffer.withUnsafeMutableBufferPointer { out in
                 stream.next_out = out.baseAddress
-                stream.avail_out = uInt(buffer.count)
+                stream.avail_out = uInt(chunk)
                 status = deflate(&stream, Z_FINISH)
-                let produced = buffer.count - Int(stream.avail_out)
+                let produced = chunk - Int(stream.avail_out)
                 if produced > 0, let base = out.baseAddress {
                     output.append(base, count: produced)
                 }
