@@ -49,8 +49,8 @@ final class BrowseModel: ObservableObject {
             metadata = info
             module = info.allModules.first { $0.id == moduleID } ?? info.browseModules.first
             if filters.isEmpty, let module {
-                for param in module.parameterList where param.type.lowercased() == "enumeration" {
-                    filters.append(FilterChoice(name: param.name, title: param.title,
+                for param in module.parameterList where param.typeName.lowercased() == "enumeration" {
+                    filters.append(FilterChoice(name: param.name, title: param.displayTitle,
                                                 options: param.options, value: param.value))
                     if let value = param.value, !value.isEmpty { values[param.name] = value }
                 }

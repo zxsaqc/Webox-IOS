@@ -101,6 +101,13 @@ final class SourceManager {
 
     @discardableResult
     func importURL(_ raw: String) async throws -> ContentSource {
+        let list = try await importURLAll(raw)
+        guard let first = list.first else { throw ScriptError.message("没有可导入的内容源") }
+        return first
+    }
+
+    /// 导入链接：普通脚本 / VOD 配置 / 订阅合集（JSON 带 sources 数组，如 index.json）。
+    func importURLAll(_ raw: String) async throws -> [ContentSource] {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed),
               let scheme = components.scheme?.lowercased(),
@@ -117,7 +124,74 @@ final class SourceManager {
             throw ScriptError.message("规则下载失败（HTTP \(response.status)）")
         }
         let name = (host as NSString).deletingPathExtension
-        return try await importText(response.text, name: name, origin: trimmed)
+        if let object = try? JSONSerialization.jsonObject(with: Data(response.text.utf8)) as? [String: Any],
+           let entries = object["sources"] as? [[String: Any]] {
+            return try await importCollection(entries, base: trimmed)
+        }
+        return [try await importText(response.text, name: name, origin: trimmed)]
+    }
+
+    /// 合集条目：{ name, type: js|vod|xml, url, logo }。
+    private func importCollection(_ entries: [[String: Any]], base: String) async throws -> [ContentSource] {
+        var results: [ContentSource] = []
+        var failures: [String] = []
+        let baseURL = URL(string: base)
+        for entry in entries {
+            let entryName = (entry["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "内容源"
+            let type = (entry["type"] as? String)?.lowercased() ?? ""
+            guard let rawURL = entry["url"] as? String, !rawURL.isEmpty,
+                  let resolved = rawURL.hasPrefix("http://") || rawURL.hasPrefix("https://") ? rawURL
+                    : URL(string: rawURL, relativeTo: baseURL)?.absoluteString else {
+                failures.append("\(entryName)：链接无效")
+                continue
+            }
+            let icon = entry["logo"] as? String
+            do {
+                switch type {
+                case "js":
+                    var options = HTTPOptions()
+                    options.urlString = resolved
+                    options.timeout = 25
+                    options.allowHTTP = true
+                    let response = try await HTTPClient.shared.performAsync(options)
+                    guard (200..<300).contains(response.status) else {
+                        throw ScriptError.message("下载失败（HTTP \(response.status)）")
+                    }
+                    let body = response.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if body.hasPrefix("WBXJS1") {
+                        throw ScriptError.message("加密脚本（WBXJS1）暂不支持")
+                    }
+                    let source = try await importScript(text: body, name: entryName, origin: resolved)
+                    results.append(source)
+                case "vod", "json":
+                    var config: [String: Any] = ["api": resolved, "name": entryName]
+                    if let icon, !icon.isEmpty { config["icon"] = icon }
+                    let data = try JSONSerialization.data(withJSONObject: config)
+                    let text = String(data: data, encoding: .utf8) ?? "{}"
+                    results.append(try importVOD(config: text, name: entryName))
+                case "xml":
+                    failures.append("\(entryName)：暂不支持 XML 接口")
+                case "m3u":
+                    var options = HTTPOptions()
+                    options.urlString = resolved
+                    options.timeout = 25
+                    options.allowHTTP = true
+                    let response = try await HTTPClient.shared.performAsync(options)
+                    guard (200..<300).contains(response.status) else {
+                        throw ScriptError.message("下载失败（HTTP \(response.status)）")
+                    }
+                    results.append(try importM3U(text: response.text, name: entryName))
+                default:
+                    failures.append("\(entryName)：未知类型 \(type)")
+                }
+            } catch {
+                failures.append("\(entryName)：\(error.localizedDescription)")
+            }
+        }
+        if results.isEmpty {
+            throw ScriptError.message("合集内没有可导入的内容源" + (failures.isEmpty ? "" : "：" + failures.joined(separator: "；")))
+        }
+        return results
     }
 
     @discardableResult

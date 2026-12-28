@@ -150,9 +150,11 @@ struct ImportSourceView: View {
             case .link:
                 guard !link.isEmpty else { throw ScriptError.message("请输入完整的 HTTP 或 HTTPS 链接") }
                 busy = true
-                let source = try await SourceManager.shared.importURL(link)
+                let sources = try await SourceManager.shared.importURLAll(link)
                 success = true
-                message = "已导入 \(source.displayName)"
+                message = sources.count == 1
+                    ? "已导入 \(sources[0].displayName)"
+                    : "已导入 \(sources.count) 个内容源：" + sources.map { $0.displayName }.joined(separator: "、")
             case .text:
                 guard !text.isEmpty else { throw ScriptError.message("脚本无效或过大") }
                 busy = true

@@ -347,7 +347,7 @@ final class ScriptEngine: @unchecked Sendable {
         }
         let filters = (page.filters ?? []).map {
             FilterChoice(name: $0.name,
-                         title: $0.title,
+                         title: $0.displayTitle,
                          options: $0.options,
                          value: $0.value)
         }

@@ -164,10 +164,10 @@ struct ParamForm: View {
 
     var body: some View {
         ForEach(fields.filter { $0.isEnabled }) { field in
-            switch field.type.lowercased() {
+            switch field.typeName.lowercased() {
             case "select", "enumeration":
                 HStack {
-                    Text(field.title)
+                    Text(field.displayTitle)
                     Spacer()
                     Picker("", selection: binding(for: field)) {
                         if field.required != true {
@@ -181,10 +181,10 @@ struct ParamForm: View {
                     .pickerStyle(.menu)
                 }
             case "boolean":
-                Toggle(field.title, isOn: boolBinding(for: field))
+                Toggle(field.displayTitle, isOn: boolBinding(for: field))
             case "number":
                 HStack {
-                    Text(field.title)
+                    Text(field.displayTitle)
                     Spacer()
                     TextField(field.placeholder ?? "0", text: binding(for: field))
                         .keyboardType(.numbersAndPunctuation)
@@ -193,11 +193,11 @@ struct ParamForm: View {
                 }
             default:
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(field.title).font(.system(size: 13, weight: .medium))
+                    Text(field.displayTitle).font(.system(size: 13, weight: .medium))
                     TextField(field.placeholder ?? "", text: binding(for: field))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .keyboardType(field.type.lowercased() == "url" ? .URL : .default)
+                        .keyboardType(field.typeName.lowercased() == "url" ? .URL : .default)
                     if let help = field.description, !help.isEmpty {
                         Text(help).font(.system(size: 11)).foregroundStyle(.secondary)
                     }

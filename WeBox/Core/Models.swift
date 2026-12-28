@@ -99,8 +99,11 @@ struct BelongTo: Codable, Hashable {
 
 struct ParamSpec: Codable, Hashable, Identifiable {
     var name: String
-    var title: String
-    var type: String
+    var title: String?
+    var type: String?
+
+    var displayTitle: String { title ?? name }
+    var typeName: String { type ?? "input" }
     var required: Bool?
     var value: String?
     var enumOptions: [EnumOption]?
