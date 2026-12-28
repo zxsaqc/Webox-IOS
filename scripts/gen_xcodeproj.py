@@ -280,7 +280,7 @@ def main():
         "ENABLE_STRICT_OBJC_MSGSEND": "YES",
         "GCC_C_LANGUAGE_STANDARD": "gnu17",
         "GCC_NO_COMMON_BLOCKS": "YES",
-        "IPHONEOS_DEPLOYMENT_TARGET": "16.0",
+        "IPHONEOS_DEPLOYMENT_TARGET": "15.4",
         "SDKROOT": "iphoneos",
         "SWIFT_VERSION": "5.0",
     }
@@ -309,7 +309,7 @@ def main():
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "177",
+        "CURRENT_PROJECT_VERSION": "178",
         "DEVELOPMENT_TEAM": '""',
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "NO",
