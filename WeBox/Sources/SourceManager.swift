@@ -158,10 +158,8 @@ final class SourceManager {
                         throw ScriptError.message("下载失败（HTTP \(response.status)）")
                     }
                     let body = response.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if body.hasPrefix("WBXJS1") {
-                        throw ScriptError.message("加密脚本（WBXJS1）暂不支持")
-                    }
-                    let source = try await importScript(text: body, name: entryName, origin: resolved)
+                    let scriptText = WBXScriptDecoder.looksEncrypted(body) ? try WBXScriptDecoder.decrypt(body) : body
+                    let source = try await importScript(text: scriptText, name: entryName, origin: resolved)
                     results.append(source)
                 case "vod", "json":
                     var config: [String: Any] = ["api": resolved, "name": entryName]
@@ -211,6 +209,10 @@ final class SourceManager {
     @discardableResult
     func importText(_ text: String, name: String, origin: String? = nil) async throws -> ContentSource {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if WBXScriptDecoder.looksEncrypted(trimmed) {
+            let plain = try WBXScriptDecoder.decrypt(trimmed)
+            return try await importScript(text: plain, name: name, origin: origin)
+        }
         if trimmed.hasPrefix("#EXTM3U") {
             return try importM3U(text: trimmed, name: name)
         }
